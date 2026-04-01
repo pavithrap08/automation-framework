@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automation Execution Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="page">
+        <header class="topbar">
+            <div>
+                <h1>Automation Execution Dashboard</h1>
+                <p class="subtitle">Regression Testing Framework Monitoring Panel</p>
+            </div>
+            <div class="badge">Spring Boot + MySQL</div>
+        </header>
+
+        <section class="cards">
+            <div class="card">
+                <h3>Total Executions</h3>
+                <p id="totalExecutions">0</p>
+            </div>
+            <div class="card success">
+                <h3>Passed</h3>
+                <p id="passedExecutions">0</p>
+            </div>
+            <div class="card danger">
+                <h3>Failed</h3>
+                <p id="failedExecutions">0</p>
+            </div>
+            <div class="card analytics">
+                <h3>Analytics Success Rate</h3>
+                <p id="analyticsSuccessRate">0%</p>
+            </div>
+        </section>
+
+        <section class="graph-panel">
+            <div class="graph-card">
+                <div class="graph-header">
+                    <h2>Execution Success Rate</h2>
+                    <span id="successRateText">0%</span>
+                </div>
+
+                <div class="progress-track">
+                    <div id="successRateBar" class="progress-fill"></div>
+                </div>
+
+                <div class="graph-legend">
+                    <span><span class="dot dot-pass"></span> Passed</span>
+                    <span><span class="dot dot-fail"></span> Failed</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2>Execution History</h2>
+                <button onclick="loadDashboard()">Refresh</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Suite ID</th>
+                            <th>Status</th>
+                            <th>Start Time</th>
+                            <th>End Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="executionTableBody">
+                        <tr>
+                            <td colspan="5" class="empty">Loading execution data...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        async function loadSummary() {
+            const response = await fetch('/executions/summary');
+            const data = await response.json();
+
+            const total = Number(data.totalExecutions ?? 0);
+            const passed = Number(data.passed ?? 0);
+            const failed = Number(data.failed ?? 0);
+
+            document.getElementById('totalExecutions').textContent = total;
+            document.getElementById('passedExecutions').textContent = passed;
+            document.getElementById('failedExecutions').textContent = failed;
+
+            let successRate = 0;
+            if (total > 0) {
+                successRate = Math.round((passed / total) * 100);
+            }
+
+            document.getElementById('successRateText').textContent = successRate + '%';
+            document.getElementById('successRateBar').style.width = successRate + '%';
+        }
+
+        async function loadAnalytics() {
+            const response = await fetch('/analytics/summary');
+            const data = await response.json();
+            const rate = Number(data.successRate ?? 0).toFixed(2);
+            document.getElementById('analyticsSuccessRate').textContent = rate + '%';
+        }
+
+        function formatValue(value) {
+            return value ? value : '-';
+        }
+
+        function getStatusBadge(status) {
+            if (!status) return '<span class="status status-started">UNKNOWN</span>';
+
+            const upper = status.toUpperCase();
+
+            if (upper === 'PASSED') {
+                return '<span class="status status-passed">PASSED</span>';
+            }
+            if (upper === 'FAILED') {
+                return '<span class="status status-failed">FAILED</span>';
+            }
+            return '<span class="status status-started">' + upper + '</span>';
+        }
+
+        async function loadExecutions() {
+            const response = await fetch('/executions');
+            const executions = await response.json();
+            const tbody = document.getElementById('executionTableBody');
+
+            tbody.innerHTML = '';
+
+            if (!executions || executions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty">No execution records found.</td></tr>';
+                return;
+            }
+
+            executions.forEach(execution => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${formatValue(execution.id)}</td>
+                    <td>${formatValue(execution.suiteId)}</td>
+                    <td>${getStatusBadge(execution.status)}</td>
+                    <td>${formatValue(execution.startTime)}</td>
+                    <td>${formatValue(execution.endTime)}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        async function loadDashboard() {
+            try {
+                await loadSummary();
+                await loadAnalytics();
+                await loadExecutions();
+            } catch (error) {
+                console.error('Dashboard load failed:', error);
+                document.getElementById('executionTableBody').innerHTML =
+                    '<tr><td colspan="5" class="empty">Failed to load dashboard data.</td></tr>';
+            }
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

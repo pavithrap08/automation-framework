@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoTest Framework — Live Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --neon: #00ff9d;
+    --neon-dim: #00cc7a;
+    --neon-glow: rgba(0,255,157,0.15);
+    --red: #ff4757;
+    --amber: #ffa502;
+    --blue: #3d91ff;
+    --bg0: #050a0e;
+    --bg1: #080e14;
+    --bg2: #0c1520;
+    --bg3: #101c2a;
+    --border: rgba(0,255,157,0.12);
+    --border-bright: rgba(0,255,157,0.35);
+    --text: #c8d8e8;
+    --text-dim: #5a7a8a;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: var(--mono);
+    background: var(--bg0);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 80% 10%, rgba(0,255,157,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 60% at 10% 80%, rgba(61,145,255,0.04) 0%, transparent 60%);
+    pointer-events: none; z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none; z-index: 0;
+  }
+
+  .wrapper { position: relative; z-index: 1; }
+
+  /* ── NAV ── */
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 32px; height: 60px;
+    background: rgba(8,14,20,0.95);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+    backdrop-filter: blur(12px);
+  }
+
+  .nav-brand { display: flex; align-items: center; gap: 12px; }
+
+  .brand-icon {
+    width: 32px; height: 32px;
+    border: 1px solid var(--neon);
+    display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+
+  .brand-icon::before {
+    content: ''; position: absolute; inset: 0;
+    background: var(--neon-glow);
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-glow { 0%,100% { opacity:0.5; } 50% { opacity:1; } }
+
+  .brand-icon svg { position: relative; z-index: 1; }
+
+  .brand-name { font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0.08em; color: #fff; }
+  .brand-sub  { font-size: 9px; color: var(--neon); letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.8; }
+
+  .nav-right { display: flex; align-items: center; gap: 16px; }
+
+  /* API connection badge */
+  .api-badge {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    font-size: 10px; letter-spacing: 0.1em; cursor: pointer;
+    transition: all 0.2s; position: relative;
+  }
+
+  .api-badge.connected    { color: var(--neon); border-color: rgba(0,255,157,0.35); background: rgba(0,255,157,0.05); }
+  .api-badge.disconnected { color: var(--red);  border-color: rgba(255,71,87,0.35);  background: rgba(255,71,87,0.05);  }
+  .api-badge.connecting   { color: var(--amber); border-color: rgba(255,165,2,0.35); background: rgba(255,165,2,0.05); }
+
+  .api-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .api-badge.connected    .api-dot { background: var(--neon); animation: blink 1.5s infinite; }
+  .api-badge.disconnected .api-dot { background: var(--red); }
+  .api-badge.connecting   .api-dot { background: var(--amber); animation: blink 0.6s infinite; }
+
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+
+  .nav-clock { color: var(--text-dim); font-size: 11px; font-weight: 300; }
+
+  /* API Config Modal */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(5,10,14,0.85);
+    backdrop-filter: blur(4px);
+    z-index: 9000;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+
+  .modal-overlay.show { opacity: 1; pointer-events: all; }
+
+  .modal {
+    background: var(--bg2);
+    border: 1px solid var(--border-bright);
+    width: 440px; padding: 32px;
+    position: relative;
+  }
+
+  .modal-title {
+    font-family: var(--sans); font-size: 18px; font-weight: 700; color: #fff;
+    margin-bottom: 6px;
+  }
+
+  .modal-sub { font-size: 11px; color: var(--text-dim); margin-bottom: 24px; line-height: 1.6; }
+
+  .field-label { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px; display: block; }
+
+  .field-input {
+    width: 100%; padding: 10px 14px;
+    background: var(--bg3); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono); font-size: 12px;
+    outline: none; transition: border-color 0.2s; margin-bottom: 16px;
+  }
+
+  .field-input:focus { border-color: var(--neon); }
+
+  .modal-actions { display: flex; gap: 10px; margin-top: 8px; }
+
+  .btn-connect {
+    flex: 1; padding: 11px; background: var(--neon); color: #050a0e;
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    letter-spacing: 0.1em; border: none; cursor: pointer;
+    text-transform: uppercase; transition: all 0.2s;
+  }
+
+  .btn-connect:hover { background: #fff; }
+
+  .btn-demo {
+    padding: 11px 18px; background: transparent;
+    border: 1px solid var(--border-bright); color: var(--neon);
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+    cursor: pointer; text-transform: uppercase; transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn-demo:hover { background: var(--neon-glow); }
+
+  .modal-close {
+    position: absolute; top: 16px; right: 16px;
+    background: none; border: none; color: var(--text-dim);
+    font-size: 18px; cursor: pointer; transition: color 0.2s; font-family: var(--mono);
+  }
+
+  .modal-close:hover { color: var(--text); }
+
+  /* Connection test result */
+  .conn-result {
+    padding: 10px 14px; font-size: 11px; margin-bottom: 16px;
+    display: none; border: 1px solid;
+  }
+
+  .conn-result.ok  { color: var(--neon); border-color: rgba(0,255,157,0.3); background: rgba(0,255,157,0.06); }
+  .conn-result.err { color: var(--red);  border-color: rgba(255,71,87,0.3);  background: rgba(255,71,87,0.06);  }
+
+  /* CORS tip */
+  .cors-tip {
+    font-size: 10px; color: var(--text-dim); margin-top: 12px;
+    padding: 10px; background: var(--bg3); border-left: 2px solid var(--amber);
+    line-height: 1.7;
+  }
+
+  .cors-tip code { color: var(--amber); font-size: 10px; }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 60px 32px 48px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; max-width: 1100px; }
+
+  .hero-label {
+    font-size: 10px; letter-spacing: 0.25em; color: var(--neon);
+    text-transform: uppercase; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .hero-label::before { content: ''; display: block; width: 24px; height: 1px; background: var(--neon); }
+
+  .hero-title { font-family: var(--sans); font-size: 36px; font-weight: 800; line-height: 1.15; color: #fff; margin-bottom: 20px; letter-spacing: -0.02em; }
+  .hero-title span { color: var(--neon); }
+
+  .hero-desc { font-size: 12px; line-height: 1.9; color: var(--text-dim); max-width: 420px; margin-bottom: 32px; font-weight: 300; }
+
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+  .btn-primary {
+    display: flex; align-items: center; gap: 8px; padding: 11px 22px;
+    background: var(--neon); color: #050a0e; font-family: var(--mono);
+    font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+    border: none; cursor: pointer; transition: all 0.2s; text-transform: uppercase;
+  }
+
+  .btn-primary:hover { background: #fff; transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .btn-ghost {
+    display: flex; align-items: center; gap: 8px; padding: 11px 22px;
+    background: transparent; color: var(--neon); font-family: var(--mono);
+    font-size: 11px; font-weight: 500; letter-spacing: 0.08em;
+    border: 1px solid var(--border-bright); cursor: pointer; transition: all 0.2s; text-transform: uppercase;
+  }
+
+  .btn-ghost:hover { background: var(--neon-glow); border-color: var(--neon); }
+
+  .hero-terminal { background: var(--bg2); border: 1px solid var(--border); }
+
+  .terminal-bar { display: flex; align-items: center; gap: 6px; padding: 10px 16px; background: var(--bg3); border-bottom: 1px solid var(--border); }
+  .t-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .t-dot.r { background: #ff5f56; } .t-dot.y { background: #ffbd2e; } .t-dot.g { background: #27c93f; }
+  .terminal-title { margin-left: auto; font-size: 10px; color: var(--text-dim); letter-spacing: 0.1em; }
+
+  .terminal-body { padding: 20px; font-size: 11px; line-height: 1.8; height: 220px; overflow-y: auto; }
+  .terminal-body::-webkit-scrollbar { width: 4px; }
+  .terminal-body::-webkit-scrollbar-thumb { background: var(--border-bright); }
+
+  .t-line { display: flex; gap: 8px; }
+  .t-prompt { color: var(--neon); flex-shrink: 0; }
+  .t-cmd  { color: var(--text); }
+  .t-out  { color: var(--text-dim); }
+  .t-pass { color: var(--neon); }
+  .t-fail { color: var(--red); }
+  .t-info { color: var(--blue); }
+  .t-warn { color: var(--amber); }
+
+  .cursor { display: inline-block; width: 7px; height: 13px; background: var(--neon); vertical-align: middle; animation: cursor-blink 1s step-end infinite; }
+  @keyframes cursor-blink { 0%,100%{opacity:1;} 50%{opacity:0;} }
+
+  /* ── METRICS ── */
+  .metrics-row { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border); }
+
+  .metric-card {
+    padding: 28px 32px; border-right: 1px solid var(--border);
+    position: relative; overflow: hidden; cursor: pointer; transition: background 0.2s;
+  }
+
+  .metric-card:last-child { border-right: none; }
+  .metric-card:hover { background: rgba(0,255,157,0.03); }
+  .metric-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+  .metric-card.green::before { background: var(--neon); }
+  .metric-card.red::before   { background: var(--red);  }
+  .metric-card.amber::before { background: var(--amber); }
+  .metric-card.blue::before  { background: var(--blue);  }
+
+  .metric-label { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 10px; }
+
+  .metric-value { font-family: var(--sans); font-size: 40px; font-weight: 800; line-height: 1; margin-bottom: 8px; letter-spacing: -0.03em; }
+  .metric-card.green .metric-value { color: var(--neon); }
+  .metric-card.red   .metric-value { color: var(--red);  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-card.blue  .metric-value { color: var(--blue);  }
+
+  .metric-sub   { font-size: 10px; color: var(--text-dim); }
+  .metric-trend { position: absolute; right: 32px; top: 50%; transform: translateY(-50%); font-size: 11px; }
+
+  /* Skeleton shimmer */
+  .skeleton {
+    background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 2px;
+  }
+
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+  /* ── MAIN ── */
+  .main-content { display: grid; grid-template-columns: 1fr 340px; min-height: calc(100vh - 320px); }
+  .content-left { border-right: 1px solid var(--border); }
+
+  .section-hdr { display: flex; align-items: center; justify-content: space-between; padding: 20px 28px; border-bottom: 1px solid var(--border); background: var(--bg1); }
+  .section-title  { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--neon); }
+  .section-action { font-size: 10px; color: var(--text-dim); cursor: pointer; letter-spacing: 0.05em; transition: color 0.2s; }
+  .section-action:hover { color: var(--neon); }
+
+  /* Live indicator for section headers */
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 9px; color: var(--neon); letter-spacing: 0.1em;
+    padding: 2px 8px; border: 1px solid rgba(0,255,157,0.25);
+    background: rgba(0,255,157,0.05);
+  }
+
+  .live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--neon); animation: blink 1s infinite; }
+
+  .chart-area { padding: 24px 28px; border-bottom: 1px solid var(--border); }
+  .chart-wrap { position: relative; height: 200px; width: 100%; }
+
+  /* Poll interval selector */
+  .poll-bar {
+    display: flex; align-items: center; gap: 12px; padding: 10px 28px;
+    border-bottom: 1px solid var(--border); background: var(--bg1);
+    font-size: 10px; color: var(--text-dim);
+  }
+
+  .poll-btn {
+    padding: 3px 10px; background: transparent;
+    border: 1px solid var(--border); color: var(--text-dim);
+    font-family: var(--mono); font-size: 9px; cursor: pointer; transition: all 0.2s;
+    letter-spacing: 0.08em;
+  }
+
+  .poll-btn.active { border-color: var(--neon); color: var(--neon); background: var(--neon-glow); }
+  .poll-btn:hover  { border-color: var(--text-dim); color: var(--text); }
+
+  .poll-spinner {
+    margin-left: auto; width: 12px; height: 12px;
+    border: 1.5px solid var(--border);
+    border-top-color: var(--neon);
+    border-radius: 50%;
+    display: none;
+  }
+
+  .poll-spinner.spinning { display: block; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Suite table */
+  .suite-table { width: 100%; border-collapse: collapse; }
+  .suite-table th { padding: 10px 20px; text-align: left; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-dim); background: var(--bg1); border-bottom: 1px solid var(--border); font-weight: 400; }
+  .suite-table td { padding: 14px 20px; font-size: 11px; border-bottom: 1px solid var(--border); vertical-align: middle; transition: background 0.15s; }
+  .suite-table tr:hover td { background: rgba(0,255,157,0.03); }
+  .suite-table tr:last-child td { border-bottom: none; }
+
+  .suite-name { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 12px; }
+  .suite-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); font-size: 12px; flex-shrink: 0; }
+
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; }
+  .badge.pass { color: var(--neon); border: 1px solid rgba(0,255,157,0.3); background: rgba(0,255,157,0.06); }
+  .badge.fail { color: var(--red);  border: 1px solid rgba(255,71,87,0.3);  background: rgba(255,71,87,0.06);  }
+  .badge.run  { color: var(--amber); border: 1px solid rgba(255,165,2,0.3); background: rgba(255,165,2,0.06); }
+  .badge.skip { color: var(--text-dim); border: 1px solid var(--border); background: transparent; }
+
+  .progress-bar { width: 80px; height: 4px; background: var(--bg3); overflow: hidden; }
+  .progress-fill { height: 100%; transition: width 0.6s ease; }
+  .progress-fill.green { background: var(--neon); }
+  .progress-fill.red   { background: var(--red);  }
+  .progress-fill.amber { background: var(--amber); }
+
+  .run-btn { padding: 5px 12px; background: transparent; border: 1px solid var(--border); color: var(--text-dim); font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; cursor: pointer; text-transform: uppercase; transition: all 0.2s; }
+  .run-btn:hover { border-color: var(--neon); color: var(--neon); background: var(--neon-glow); }
+
+  /* Tabs */
+  .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg1); }
+  .tab { padding: 12px 24px; font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--text-dim); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; position: relative; bottom: -1px; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--neon); border-bottom-color: var(--neon); }
+
+  /* Endpoints */
+  .endpoint-item { display: flex; align-items: center; gap: 10px; padding: 11px 20px; border-bottom: 1px solid var(--border); font-size: 10px; cursor: pointer; transition: background 0.15s; }
+  .endpoint-item:hover { background: rgba(0,255,157,0.03); }
+  .ep-method { font-size: 9px; font-weight: 600; letter-spacing: 0.08em; padding: 2px 6px; min-width: 36px; text-align: center; }
+  .ep-method.get  { color: var(--neon); background: rgba(0,255,157,0.1); }
+  .ep-method.post { color: var(--blue); background: rgba(61,145,255,0.1); }
+  .ep-path { color: var(--text); font-family: var(--mono); flex: 1; font-size: 10px; }
+  .ep-status { font-size: 9px; padding: 2px 7px; border: 1px solid; }
+  .ep-status.ok  { color: var(--neon); border-color: rgba(0,255,157,0.3); }
+  .ep-status.err { color: var(--red);  border-color: rgba(255,71,87,0.3); }
+  .ep-status.pending { color: var(--text-dim); border-color: var(--border); }
+
+  /* Right panel */
+  .module-card { padding: 20px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.2s; position: relative; }
+  .module-card:hover { background: rgba(0,255,157,0.03); }
+  .module-card.active { background: rgba(0,255,157,0.05); }
+  .module-card.active::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--neon); }
+  .module-hdr { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+  .module-num  { font-size: 9px; color: var(--neon); letter-spacing: 0.15em; margin-top: 2px; flex-shrink: 0; font-weight: 600; }
+  .module-name { font-size: 12px; color: #fff; line-height: 1.4; flex: 1; }
+  .module-status { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+  .m-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .m-dot.live { background: var(--neon); animation: blink 1.5s infinite; }
+  .m-dot.warn { background: var(--amber); }
+  .m-dot.idle { background: var(--text-dim); }
+  .module-bar-bg { height: 3px; background: var(--bg3); margin-bottom: 8px; overflow: hidden; }
+  .module-bar-fill { height: 100%; background: var(--neon); transition: width 1s ease; }
+  .module-stats { display: flex; gap: 16px; font-size: 9px; color: var(--text-dim); }
+
+  /* Schedule */
+  .schedule-item { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); font-size: 11px; cursor: pointer; transition: background 0.15s; }
+  .schedule-item:hover { background: rgba(0,255,157,0.03); }
+  .sched-time { color: var(--neon); font-size: 10px; min-width: 60px; font-weight: 500; }
+  .sched-name { color: var(--text); flex: 1; font-size: 11px; }
+  .sched-type { font-size: 9px; color: var(--text-dim); letter-spacing: 0.1em; }
+
+  /* Timeline */
+  .timeline { padding: 24px 28px; }
+  .timeline-item { display: flex; gap: 16px; margin-bottom: 24px; position: relative; }
+  .timeline-item:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: -24px; width: 1px; background: var(--border); }
+  .tl-marker { width: 32px; height: 32px; border: 1px solid var(--border-bright); display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--neon); flex-shrink: 0; font-weight: 600; position: relative; z-index: 1; background: var(--bg0); }
+  .tl-marker.done   { border-color: var(--neon); background: rgba(0,255,157,0.1); }
+  .tl-marker.active { border-color: var(--amber); color: var(--amber); animation: pulse-amber 2s infinite; }
+  @keyframes pulse-amber { 0%,100%{box-shadow:0 0 0 0 rgba(255,165,2,0.4);} 50%{box-shadow:0 0 0 6px rgba(255,165,2,0);} }
+  .tl-content { flex: 1; }
+  .tl-week  { font-size: 9px; color: var(--text-dim); letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 4px; }
+  .tl-title { font-size: 12px; color: #fff; margin-bottom: 4px; line-height: 1.3; }
+  .tl-desc  { font-size: 10px; color: var(--text-dim); line-height: 1.6; }
+  .tl-progress { height: 2px; background: var(--bg3); margin-top: 8px; overflow: hidden; }
+  .tl-fill { height: 100%; background: var(--neon); transition: width 1.2s ease; }
+
+  /* Parallel viz */
+  .parallel-viz { padding: 16px 20px; border-bottom: 1px solid var(--border); }
+  .thread-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .thread-label { font-size: 9px; color: var(--text-dim); width: 50px; letter-spacing: 0.08em; flex-shrink: 0; }
+  .thread-track { flex: 1; height: 12px; background: var(--bg3); position: relative; overflow: hidden; }
+  .thread-segment { position: absolute; height: 100%; top: 0; transition: all 0.5s ease; }
+  .thread-count { font-size: 9px; color: var(--text-dim); width: 24px; text-align: right; flex-shrink: 0; }
+
+  /* Error banner */
+  .error-banner {
+    display: none; align-items: center; gap: 12px;
+    padding: 12px 28px; background: rgba(255,71,87,0.08);
+    border-bottom: 1px solid rgba(255,71,87,0.2);
+    font-size: 11px; color: var(--red);
+  }
+
+  .error-banner.show { display: flex; }
+
+  /* Last updated */
+  .last-updated { font-size: 9px; color: var(--text-dim); letter-spacing: 0.08em; }
+
+  /* Footer */
+  footer { padding: 20px 32px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--text-dim); background: var(--bg1); }
+  .footer-links { display: flex; gap: 20px; }
+  .footer-links a { color: var(--text-dim); text-decoration: none; letter-spacing: 0.08em; cursor: pointer; transition: color 0.2s; }
+  .footer-links a:hover { color: var(--neon); }
+
+  /* BG grid */
+  .bg-grid { position: fixed; inset: 0; background-image: linear-gradient(rgba(0,255,157,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,157,0.03) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; z-index: 0; mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 0%, transparent 100%); }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--bg2); border: 1px solid var(--neon); padding: 12px 20px; font-size: 11px; color: var(--neon); z-index: 9999; display: flex; align-items: center; gap: 10px; transform: translateX(120%); transition: transform 0.3s ease; max-width: 320px; }
+  .toast.show { transform: translateX(0); }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="wrapper">
+
+<!-- API CONFIG MODAL -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-title">Connect to Spring Boot</div>
+    <p class="modal-sub">Enter your backend base URL. The dashboard will call your live APIs for metrics, analytics, and test execution.</p>
+
+    <label class="field-label">Backend Base URL</label>
+    <input class="field-input" id="api-url-input" type="text" placeholder="http://localhost:8080" value="http://localhost:8080">
+
+    <div class="conn-result" id="conn-result"></div>
+
+    <div class="modal-actions">
+      <button class="btn-connect" onclick="testAndConnect()">Test &amp; Connect</button>
+      <button class="btn-demo" onclick="useDemoMode()">Use Demo Data</button>
+    </div>
+
+    <div class="cors-tip">
+      <strong style="color:var(--amber)">CORS required.</strong> Add this to your Spring Boot app:<br>
+      <code>@CrossOrigin(origins = "*")</code> on your controllers, or configure a global <code>WebMvcConfigurer</code> bean.
+    </div>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-brand">
+    <div class="brand-icon">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+        <path d="M3 9L7 5L11 9L15 5" stroke="#00ff9d" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M3 13L7 9L11 13L15 9" stroke="#00ff9d" stroke-width="1.5" stroke-linecap="round" opacity="0.4"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">AutoTest Framework</div>
+      <div class="brand-sub">Live Dashboard</div>
+    </div>
+  </div>
+  <div class="nav-right">
+    <div class="api-badge disconnected" id="api-badge" onclick="openModal()">
+      <div class="api-dot"></div>
+      <span id="api-badge-text">NOT CONNECTED</span>
+    </div>
+    <div class="nav-clock" id="clock">--:--:--</div>
+  </div>
+</nav>
+
+<!-- ERROR BANNER -->
+<div class="error-banner" id="error-banner">
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="#ff4757" stroke-width="1.2"/><path d="M7 4v4M7 10v.5" stroke="#ff4757" stroke-width="1.2" stroke-linecap="round"/></svg>
+  <span id="error-msg">Cannot reach backend. Running in demo mode.</span>
+  <span style="margin-left:auto;cursor:pointer;text-decoration:underline" onclick="openModal()">Configure API</span>
+</div>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-grid">
+    <div>
+      <div class="hero-label">Java · Spring Boot · Selenium · REST-Assured</div>
+      <h1 class="hero-title">Automated<br><span>Regression</span><br>Test Suite</h1>
+      <p class="hero-desc">Live dashboard connected to your Spring Boot backend. Real-time execution monitoring, analytics, and parallel test control.</p>
+      <div class="hero-actions">
+        <button class="btn-primary" id="run-btn" onclick="runAllTests()">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><polygon points="3,2 10,6 3,10" fill="currentColor"/></svg>
+          Run All Tests
+        </button>
+        <button class="btn-ghost" onclick="switchTabById('endpoint-view')">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="4" height="4" stroke="currentColor" stroke-width="1.2"/><rect x="7" y="1" width="4" height="4" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="7" width="4" height="4" stroke="currentColor" stroke-width="1.2"/><rect x="7" y="7" width="4" height="4" stroke="currentColor" stroke-width="1.2"/></svg>
+          API Endpoints
+        </button>
+      </div>
+    </div>
+    <div class="hero-terminal">
+      <div class="terminal-bar">
+        <div class="t-dot r"></div><div class="t-dot y"></div><div class="t-dot g"></div>
+        <span class="terminal-title">executor@autotest:~</span>
+      </div>
+      <div class="terminal-body" id="terminal">
+        <div class="t-line"><span class="t-prompt">$</span><span class="t-cmd"> autotest dashboard --mode=live</span></div>
+        <div class="t-line"><span class="t-out">Initializing dashboard...</span></div>
+        <div class="t-line"><span class="t-info">◆ Waiting for backend connection...</span></div>
+        <div class="t-line"><span class="t-prompt">$</span><span class="t-cmd"> <span class="cursor"></span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- METRICS -->
+<div class="metrics-row">
+  <div class="metric-card green" onclick="loadAnalytics()">
+    <div class="metric-label">Tests Passed</div>
+    <div class="metric-value" id="m-passed">—</div>
+    <div class="metric-sub" id="m-total">fetching...</div>
+    <div class="metric-trend" id="m-pass-trend" style="color:var(--text-dim)">—</div>
+  </div>
+  <div class="metric-card red">
+    <div class="metric-label">Tests Failed</div>
+    <div class="metric-value" id="m-failed">—</div>
+    <div class="metric-sub" id="m-fail-sub">screenshots captured</div>
+    <div class="metric-trend" id="m-fail-trend" style="color:var(--text-dim)">—</div>
+  </div>
+  <div class="metric-card amber">
+    <div class="metric-label">Pass Rate</div>
+    <div class="metric-value" id="m-rate">—</div>
+    <div class="metric-sub" id="m-rate-sub">overall</div>
+    <div class="metric-trend" id="m-rate-trend" style="color:var(--text-dim)">—</div>
+  </div>
+  <div class="metric-card blue">
+    <div class="metric-label">Last Run Duration</div>
+    <div class="metric-value" id="m-dur">—</div>
+    <div class="metric-sub" id="m-dur-sub">parallel execution</div>
+    <div class="metric-trend" style="color:var(--text-dim)">—</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main-content">
+  <div class="content-left">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab(this,'chart-view')">Execution History</div>
+      <div class="tab" onclick="switchTab(this,'endpoint-view')">API Endpoints</div>
+      <div class="tab" onclick="switchTab(this,'timeline-view')">Milestones</div>
+    </div>
+
+    <!-- Chart view -->
+    <div id="chart-view" class="tab-content">
+      <div class="section-hdr">
+        <span class="section-title">Analytics — Live</span>
+        <span class="live-pill" id="live-pill"><span class="live-dot"></span>POLLING</span>
+      </div>
+
+      <!-- Poll interval bar -->
+      <div class="poll-bar">
+        <span>Auto-refresh:</span>
+        <button class="poll-btn active" onclick="setPoll(this,5000)">5s</button>
+        <button class="poll-btn" onclick="setPoll(this,15000)">15s</button>
+        <button class="poll-btn" onclick="setPoll(this,30000)">30s</button>
+        <button class="poll-btn" onclick="setPoll(this,0)">Off</button>
+        <span class="last-updated" id="last-updated">Never updated</span>
+        <div class="poll-spinner" id="poll-spinner"></div>
+      </div>
+
+      <div class="chart-area">
+        <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+      </div>
+
+      <!-- Thread viz -->
+      <div class="section-hdr">
+        <span class="section-title">Parallel Thread Activity</span>
+        <span class="section-action" id="thread-info">8 threads configured</span>
+      </div>
+      <div class="parallel-viz" id="thread-viz"></div>
+
+      <!-- Suite table -->
+      <div class="section-hdr">
+        <span class="section-title">Test Suites</span>
+        <span class="section-action" onclick="runAllTests()">Run All ↗</span>
+      </div>
+      <table class="suite-table">
+        <thead><tr><th>Suite</th><th>Status</th><th>Pass Rate</th><th>Duration</th><th></th></tr></thead>
+        <tbody id="suite-tbody"></tbody>
+      </table>
+    </div>
+
+    <!-- Endpoint view -->
+    <div id="endpoint-view" class="tab-content" style="display:none">
+      <div class="section-hdr">
+        <span class="section-title">Spring Boot REST API</span>
+        <span class="section-action" onclick="pingAllEndpoints()">Ping All ↗</span>
+      </div>
+      <div id="endpoint-list"></div>
+    </div>
+
+    <!-- Timeline view -->
+    <div id="timeline-view" class="tab-content" style="display:none">
+      <div class="section-hdr">
+        <span class="section-title">Project Milestones — 8 Weeks</span>
+        <span class="section-action">Week 5 of 8</span>
+      </div>
+      <div class="timeline" id="timeline-content"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="section-hdr">
+      <span class="section-title">Modules</span>
+      <span class="section-action">4 active</span>
+    </div>
+    <div id="module-list"></div>
+    <div class="section-hdr">
+      <span class="section-title">Scheduled Runs</span>
+      <span class="section-action" onclick="scheduleRun()">+ New</span>
+    </div>
+    <div id="schedule-list"></div>
+  </div>
+</div>
+
+<footer>
+  <div>AutoTest Framework — Java 17 · Spring Boot 3.x · Selenium 4 · REST-Assured 5</div>
+  <div class="footer-links">
+    <a onclick="openModal()">Configure API</a>
+    <a onclick="showToast('Generating HTML report via /reports/generate...')">Reports</a>
+    <a onclick="showToast('Opening JDBC config...')">Database</a>
+  </div>
+</footer>
+
+<div class="toast" id="toast">
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="#00ff9d" stroke-width="1.2"/><path d="M5 7l1.5 1.5L9 5.5" stroke="#00ff9d" stroke-width="1.2" stroke-linecap="round"/></svg>
+  <span id="toast-msg"></span>
+</div>
+
+<script>
+/* =========================================================
+   CONFIG & STATE
+========================================================= */
+let BASE_URL    = 'http://localhost:8080';
+let DEMO_MODE   = false;   // flips to false when real API connects
+let pollInterval = 5000;
+let pollTimer    = null;
+let mainChart    = null;
+let chartHistory = { labels: [], passed: [], failed: [] };
+
+/* =========================================================
+   UTILITY
+========================================================= */
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map(n => String(n).padStart(2,'0')).join(':');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+let toastTimer;
+function showToast(msg, color) {
+  const t = document.getElementById('toast');
+  const s = document.getElementById('toast-msg');
+  t.style.borderColor  = color || 'var(--neon)';
+  t.style.color        = color || 'var(--neon)';
+  s.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+function terminalLog(cls, text) {
+  const tb = document.getElementById('terminal');
+  const line = document.createElement('div');
+  line.className = 't-line';
+  line.innerHTML = `<span class="${cls}">${text}</span>`;
+  // insert before last cursor line
+  const lines = tb.querySelectorAll('.t-line');
+  const last  = lines[lines.length - 1];
+  tb.insertBefore(line, last);
+  tb.scrollTop = tb.scrollHeight;
+}
+
+function setApiStatus(state, text) {
+  const badge = document.getElementById('api-badge');
+  const btxt  = document.getElementById('api-badge-text');
+  badge.className = 'api-badge ' + state;
+  btxt.textContent = text;
+}
+
+function showError(msg) {
+  const b = document.getElementById('error-banner');
+  document.getElementById('error-msg').textContent = msg;
+  b.classList.add('show');
+}
+
+function hideError() {
+  document.getElementById('error-banner').classList.remove('show');
+}
+
+/* =========================================================
+   DEMO DATA (fallback when backend is not running)
+========================================================= */
+const DEMO = {
+  analytics: () => ({
+    total:   247,
+    passed:  218,
+    failed:  12,
+    skipped: 17,
+    passRate: 88.3,
+    avgDuration: '1.8s',
+    lastRunAt: new Date().toISOString()
+  }),
+  trends: () => {
+    const labels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    return labels.map((day, i) => ({
+      day,
+      passed: 198 + i * 3,
+      failed: 22  - i * 2
+    }));
+  },
+  suites: () => [
+    { id:1, name:'Auth Flow Tests',       icon:'🔐', status:'PASSED', passRate:97,  duration:'1.2s' },
+    { id:2, name:'API Validation Suite',  icon:'⚡', status:'PASSED', passRate:91,  duration:'2.4s' },
+    { id:3, name:'Payment Gateway Tests', icon:'💳', status:'FAILED', passRate:68,  duration:'3.1s' },
+    { id:4, name:'User Profile Tests',    icon:'👤', status:'PASSED', passRate:100, duration:'0.9s' },
+    { id:5, name:'Report Generator',      icon:'📊', status:'RUNNING',passRate:84,  duration:'—'    },
+    { id:6, name:'Analytics Engine',      icon:'📈', status:'PASSED', passRate:95,  duration:'1.8s' },
+  ],
+  executionStatus: () => ({ status: 'IDLE', threadsActive: 0, threadsTotal: 8 })
+};
+
+/* =========================================================
+   API CALLS — with demo fallback
+========================================================= */
+
+async function apiFetch(path, opts = {}) {
+  try {
+    const res = await fetch(BASE_URL + path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts
+    });
+
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    return await res.json();
+
+  } catch (err) {
+    console.warn('API error:', path, err.message);
+    showError("Backend not reachable. Check if Spring Boot is running.");
+    return null;
+  }
+}
+
+
+/* =========================================================
+   ANALYTICS
+========================================================= */
+async function loadAnalytics() {
+  const spinner = document.getElementById('poll-spinner');
+  spinner.classList.add('spinning');
+
+  let data = await apiFetch('/analytics');
+  if (!data) data = DEMO.analytics();
+
+  // Metrics
+  animateCount('m-passed', data.passed);
+  animateCount('m-failed', data.failed);
+
+  document.getElementById('m-total').textContent    = `of ${data.total} total cases`;
+  document.getElementById('m-fail-sub').textContent = `${data.skipped ?? 0} skipped`;
+const rate = data.total > 0 ? (data.passed / data.total * 100) : 0;
+
+document.getElementById('m-rate').textContent = Math.round(rate) + '%';
+document.getElementById('m-dur').textContent = "Live";
+  document.getElementById('m-rate-sub').textContent = 'overall pass rate';
+  document.getElementById('m-dur').textContent      = data.avgDuration ?? '—';
+
+ updateChart([
+  { day: "Now", passed: data.passed, failed: data.failed }
+]);
+
+renderSuites([
+  {
+    id: 1,
+    name: "Live Test Execution",
+    icon: "⚡",
+    status: "PASSED",
+    passRate: Math.round((data.passed / data.total) * 100),
+    duration: "Live"
+  }
+]);
+
+renderThreads({
+  threadsTotal: 3,
+  threadsActive: 3
+});
+
+  // Suites
+
+
+  spinner.classList.remove('spinning');
+  terminalLog('t-pass', `✔ Analytics refreshed — ${data.passed}/${data.total} passed`);
+}
+
+function animateCount(id, target) {
+  const el = document.getElementById(id);
+  const start = parseInt(el.textContent) || 0;
+  const diff  = target - start;
+  const steps = 30;
+  let i = 0;
+  const iv = setInterval(() => {
+    i++;
+    el.textContent = Math.round(start + diff * (i / steps));
+    if (i >= steps) { el.textContent = target; clearInterval(iv); }
+  }, 16);
+}
+
+/* =========================================================
+   CHART
+========================================================= */
+function initChart() {
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  mainChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Passed', data: [], backgroundColor: 'rgba(0,255,157,0.7)', borderColor: '#00ff9d', borderWidth: 1, barPercentage: 0.55 },
+        { label: 'Failed', data: [], backgroundColor: 'rgba(255,71,87,0.6)',  borderColor: '#ff4757', borderWidth: 1, barPercentage: 0.55 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0c1520', borderColor: 'rgba(0,255,157,0.3)', borderWidth: 1,
+          titleColor: '#00ff9d', bodyColor: '#c8d8e8',
+          titleFont: { family: 'JetBrains Mono', size: 11 },
+          bodyFont:  { family: 'JetBrains Mono', size: 11 },
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(0,255,157,0.05)' }, ticks: { color: '#5a7a8a', font: { family: 'JetBrains Mono', size: 10 } }, border: { color: 'rgba(0,255,157,0.1)' } },
+        y: { grid: { color: 'rgba(0,255,157,0.05)' }, ticks: { color: '#5a7a8a', font: { family: 'JetBrains Mono', size: 10 } }, border: { color: 'rgba(0,255,157,0.1)' } }
+      }
+    }
+  });
+}
+
+function updateChart(trends) {
+  if (!mainChart) return;
+  // trends = [{ day, passed, failed }, ...]
+  mainChart.data.labels              = trends.map(t => t.day || t.label || t.date);
+  mainChart.data.datasets[0].data   = trends.map(t => t.passed);
+  mainChart.data.datasets[1].data   = trends.map(t => t.failed);
+  mainChart.update('active');
+}
+
+/* =========================================================
+   SUITE TABLE
+========================================================= */
+function renderSuites(suites) {
+  const tbody = document.getElementById('suite-tbody');
+  tbody.innerHTML = '';
+  suites.forEach(s => {
+    const statusKey   = (s.status || 'PASSED').toUpperCase();
+    const badgeClass  = { PASSED:'pass', FAILED:'fail', RUNNING:'run', SKIPPED:'skip' }[statusKey] || 'pass';
+    const badgeLabel  = { PASSED:'Passing', FAILED:'Failed', RUNNING:'Running', SKIPPED:'Skipped' }[statusKey] || statusKey;
+    const barColor    = { PASSED:'green', FAILED:'red', RUNNING:'amber' }[statusKey] || 'green';
+    const rate        = s.passRate ?? s.pass_rate ?? 0;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><div class="suite-name"><div class="suite-icon">${s.icon || '🔧'}</div>${s.name}</div></td>
+      <td><span class="badge ${badgeClass}">${badgeLabel}</span></td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="progress-bar"><div class="progress-fill ${barColor}" style="width:${rate}%"></div></div>
+          <span style="font-size:10px;color:var(--text-dim)">${rate}%</span>
+        </div>
+      </td>
+      <td style="color:var(--text-dim);font-size:11px">${s.duration ?? '—'}</td>
+      <td><button class="run-btn" onclick="runSuite(${s.id},'${s.name}')">Run</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+/* =========================================================
+   THREAD VIZ
+========================================================= */
+const THREAD_COLORS = {
+  run:  '#00ff9d',
+  fail: '#ff4757',
+  wait: '#ffa502',
+  api:  '#3d91ff',
+  idle: '#101c2a'
+};
+
+function renderThreads(exec) {
+  const count  = exec.threadsTotal  ?? 8;
+  const active = exec.threadsActive ?? 0;
+  document.getElementById('thread-info').textContent = `${active}/${count} threads active`;
+
+  const viz = document.getElementById('thread-viz');
+  viz.innerHTML = '';
+
+  for (let i = 0; i < count; i++) {
+    // generate pseudo-random segments from exec data
+    const seed   = i + (exec.runId ?? 1);
+    const segs   = generateSegs(seed, i < active);
+    const total  = segs.reduce((s,x) => s + x.count, 0);
+    const row    = document.createElement('div');
+    row.className = 'thread-row';
+    const segsHtml = segs.map(s =>
+      `<div class="thread-segment" style="left:${s.l}%;width:${s.w}%;background:${s.c};opacity:0.85"></div>`
+    ).join('');
+    row.innerHTML = `<div class="thread-label">T-0${i+1}</div><div class="thread-track">${segsHtml}</div><div class="thread-count">${total}</div>`;
+    viz.appendChild(row);
+  }
+}
+
+function generateSegs(seed, active) {
+  const pool = [THREAD_COLORS.run, THREAD_COLORS.fail, THREAD_COLORS.wait, THREAD_COLORS.api];
+  const segs = []; let pos = 0;
+  while (pos < 95) {
+    const w = 15 + ((seed * 13 + pos * 7) % 25);
+    const gap = 3 + ((seed + pos) % 6);
+    const c = active ? pool[(seed + pos) % pool.length] : THREAD_COLORS.idle;
+    segs.push({ l: pos, w: Math.min(w, 95 - pos), c, count: 5 + ((seed * pos) % 10) });
+    pos += w + gap;
+    seed = seed * 3 + 1;
+  }
+  return segs.slice(0,4);
+}
+
+/* =========================================================
+   RUN TESTS
+========================================================= */
+async function runAllTests() {
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6" style="animation:spin 0.7s linear infinite"/></svg> Running...`;
+
+  terminalLog('t-info', '◆ Dispatching parallel test run...');
+  showToast('Dispatching tests across all threads...', 'var(--amber)');
+
+await fetch(BASE_URL + '/tests/run/parallel', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify([1,2,3])
+});
+
+showToast("Parallel execution started ⚡");
+setTimeout(loadAnalytics, 2000);
+
+  if (data) {
+    terminalLog('t-pass', `✔ Execution started — run ID: ${data.runId ?? 'N/A'}`);
+    showToast('Parallel execution started ⚡');
+    // Poll for results after a short wait
+    setTimeout(loadAnalytics, 2000);
+  } else {
+    // demo mode simulation
+    terminalLog('t-warn', '⚠ Demo mode — simulating execution...');
+    await new Promise(r => setTimeout(r, 1500));
+    terminalLog('t-pass', '✔ AuthFlowTest ............. 234ms');
+    terminalLog('t-pass', '✔ UserProfileAPITest ....... 89ms');
+    terminalLog('t-fail', '✖ PaymentGatewayTest ....... FAIL');
+    terminalLog('t-pass', '✔ APIValidationTest ........ 312ms');
+    showToast('Demo run complete — 3/4 passed');
+    setTimeout(loadAnalytics, 500);
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><polygon points="3,2 10,6 3,10" fill="currentColor"/></svg> Run All Tests`;
+}
+
+async function runSuite(id, name) {
+  terminalLog('t-info', `◆ Running suite: ${name}`);
+  showToast(`Running ${name}...`, 'var(--amber)');
+
+  const data = await apiFetch(`/tests/run/${id}`, { method: 'POST' });
+  if (data) {
+    terminalLog('t-pass', `✔ Suite ${name} executed — ${data.passed ?? '?'} passed`);
+    showToast(`${name} complete`);
+    setTimeout(loadAnalytics, 1500);
+  } else {
+    await new Promise(r => setTimeout(r, 800));
+    terminalLog('t-pass', `✔ ${name} — demo run complete`);
+    showToast(`${name} demo run complete`);
+  }
+}
+
+/* =========================================================
+   ENDPOINT PING
+========================================================= */
+const ENDPOINTS = [
+  { method:'POST', path:'/tests/integrate',      tag:'Integration' },
+  { method:'GET',  path:'/tests/{id}',            tag:'Integration' },
+  { method:'POST', path:'/tests/run/{id}',        tag:'Execution'   },
+  { method:'POST', path:'/tests/run/parallel',    tag:'Execution'   },
+  { method:'POST', path:'/schedule/run',          tag:'Scheduling'  },
+  { method:'GET',  path:'/execution/status',      tag:'Scheduling'  },
+  { method:'GET',  path:'/reports/generate',      tag:'Reporting'   },
+  { method:'GET',  path:'/reports/list',          tag:'Reporting'   },
+  { method:'POST', path:'/logs/collect',          tag:'Reporting'   },
+  { method:'GET',  path:'/analytics/trends',      tag:'Analytics'   },
+  { method:'GET',  path:'/analytics',             tag:'Analytics'   },
+  { method:'GET',  path:'/results/{suiteId}',     tag:'Analytics'   },
+];
+
+function renderEndpoints(statuses = {}) {
+  const list = document.getElementById('endpoint-list');
+  list.innerHTML = '';
+  ENDPOINTS.forEach(e => {
+    const div = document.createElement('div');
+    div.className = 'endpoint-item';
+    const mClass = { GET:'get', POST:'post', DELETE:'del' }[e.method] || 'get';
+    const st     = statuses[e.path] || 'pending';
+    const stLabel = { ok:'200 OK', err:'Error', pending:'—' }[st];
+    div.innerHTML = `
+      <span class="ep-method ${mClass}">${e.method}</span>
+      <span class="ep-path">${e.path}</span>
+      <span style="color:var(--text-dim);font-size:9px;flex:1;text-align:right;padding-right:8px">${e.tag}</span>
+      <span class="ep-status ${st}" id="ep-${btoa(e.path).replace(/=/g,'')}">${stLabel}</span>
+    `;
+    div.onclick = () => {
+      navigator.clipboard?.writeText(BASE_URL + e.path);
+      showToast(`Copied: ${e.method} ${BASE_URL + e.path}`);
+    };
+    list.appendChild(div);
+  });
+}
+
+async function pingAllEndpoints() {
+  showToast('Pinging all GET endpoints...', 'var(--amber)');
+  const statuses = {};
+  for (const ep of ENDPOINTS) {
+    if (ep.method !== 'GET') { statuses[ep.path] = 'pending'; continue; }
+    try {
+      const pingPath = ep.path.replace(/{[^}]+}/g, '1');
+      const res = await fetch(BASE_URL + pingPath, { signal: AbortSignal.timeout(3000) });
+      statuses[ep.path] = res.ok ? 'ok' : 'err';
+    } catch {
+      statuses[ep.path] = DEMO_MODE ? 'pending' : 'err';
+    }
+  }
+  renderEndpoints(statuses);
+  showToast('Ping complete');
+}
+
+/* =========================================================
+   POLL
+========================================================= */
+function setPoll(btn, ms) {
+  document.querySelectorAll('.poll-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  clearInterval(pollTimer);
+  pollInterval = ms;
+  if (ms > 0) {
+    pollTimer = setInterval(loadAnalytics, ms);
+    document.getElementById('live-pill').style.display = '';
+  } else {
+    document.getElementById('live-pill').style.display = 'none';
+  }
+}
+
+/* =========================================================
+   MODAL — connect to backend
+========================================================= */
+function openModal()  { document.getElementById('modal-overlay').classList.add('show'); }
+function closeModal() { document.getElementById('modal-overlay').classList.remove('show'); }
+
+document.getElementById('modal-overlay').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+async function testAndConnect() {
+  const url = document.getElementById('api-url-input').value.trim().replace(/\/$/, '');
+  const res  = document.getElementById('conn-result');
+  res.className = 'conn-result'; res.style.display = 'block';
+  res.textContent = 'Testing connection...';
+
+  setApiStatus('connecting', 'CONNECTING...');
+
+  try {
+    const r = await fetch(url + '/analytics', { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    // success
+    BASE_URL  = url;
+    DEMO_MODE = false;
+    res.className    = 'conn-result ok';
+    res.textContent  = '✔ Connected to ' + url;
+    setApiStatus('connected', 'LIVE');
+    hideError();
+    terminalLog('t-pass', `✔ Connected to ${url}`);
+    closeModal();
+    loadAnalytics();
+  } catch (err) {
+    res.className   = 'conn-result err';
+    res.textContent = '✖ Could not reach ' + url + ' — ' + err.message;
+    setApiStatus('disconnected', 'NOT CONNECTED');
+  }
+}
+
+function useDemoMode() {
+  DEMO_MODE = true;
+  setApiStatus('disconnected', 'DEMO MODE');
+  showError('Running in demo mode with simulated data. Click "Configure API" to connect your backend.');
+  terminalLog('t-warn', '⚠ Demo mode — using simulated data');
+  closeModal();
+  loadAnalytics();
+}
+
+async function scheduleRun() {
+  const data = await apiFetch('/schedule/run', { method: 'POST', body: JSON.stringify({ suiteIds: [1,2,3], delay: 0 }) });
+  showToast(data ? `Scheduled — run ID: ${data.runId}` : 'Demo: schedule created');
+  terminalLog('t-info', '◆ New schedule created via POST /schedule/run');
+}
+
+/* =========================================================
+   STATIC DATA — modules, schedule, timeline
+========================================================= */
+function renderModules() {
+  const modules = [
+    { num:'M-01', name:'Test Integration Engine',        status:'live', progress:100, tests:58, api:3 },
+    { num:'M-02', name:'Scheduling & Execution System',  status:'live', progress:85,  tests:64, api:4 },
+    { num:'M-03', name:'Reporting & Log Collection Hub', status:'warn', progress:70,  tests:72, api:5 },
+    { num:'M-04', name:'Result Analytics Tracker',       status:'idle', progress:40,  tests:53, api:6 },
+  ];
+  const list = document.getElementById('module-list');
+  modules.forEach((m, i) => {
+    const div = document.createElement('div');
+    div.className = 'module-card' + (i === 0 ? ' active' : '');
+    div.onclick = () => { document.querySelectorAll('.module-card').forEach(c=>c.classList.remove('active')); div.classList.add('active'); showToast(m.name + ' selected'); };
+    div.innerHTML = `
+      <div class="module-hdr">
+        <span class="module-num">${m.num}</span>
+        <span class="module-name">${m.name}</span>
+        <div class="module-status"><div class="m-dot ${m.status}"></div></div>
+      </div>
+      <div class="module-bar-bg"><div class="module-bar-fill" style="width:${m.progress}%"></div></div>
+      <div class="module-stats"><span>${m.progress}% done</span><span>◆ ${m.tests} tests</span><span>◆ ${m.api} APIs</span></div>
+    `;
+    list.appendChild(div);
+  });
+}
+
+function renderSchedule() {
+  const items = [
+    { time:'02:00', name:'Nightly Full Suite',  type:'CRON'   },
+    { time:'09:00', name:'Smoke Test Run',       type:'DAILY'  },
+    { time:'14:30', name:'API Regression',       type:'MANUAL' },
+    { time:'18:00', name:'Integration Suite',    type:'CRON'   },
+  ];
+  const list = document.getElementById('schedule-list');
+  items.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'schedule-item';
+    div.onclick = () => showToast(`Schedule: ${s.name} at ${s.time}`);
+    div.innerHTML = `<span class="sched-time">${s.time}</span><span class="sched-name">${s.name}</span><span class="sched-type">${s.type}</span>`;
+    list.appendChild(div);
+  });
+}
+
+function renderTimeline() {
+  const items = [
+    { num:'1', week:'Weeks 1–2', title:'Setup & Training',           desc:'JDK, DB, Spring Boot init. OOP, JDBC, Selenium, REST-Assured training. Entity models defined.', progress:100, state:'done'   },
+    { num:'2', week:'Weeks 3–4', title:'Test Integration Engine',    desc:'Selenium/REST-Assured classes, JDBC repositories, RESTful APIs for test management.',            progress:100, state:'done'   },
+    { num:'3', week:'Weeks 5–6', title:'Scheduling & Reporting Hub', desc:'Multithreading execution, HTML/CSV/JUnit reports, failure screenshots and log collection.',       progress:55,  state:'active' },
+    { num:'4', week:'Weeks 7–8', title:'Analytics Tracker & Deploy', desc:'Result analysis, trend APIs, end-to-end testing, full deployment and validation.',                progress:0,   state:''       },
+  ];
+  const tl = document.getElementById('timeline-content');
+  items.forEach(m => {
+    const div = document.createElement('div');
+    div.className = 'timeline-item';
+    div.innerHTML = `
+      <div class="tl-marker ${m.state}">${m.num}</div>
+      <div class="tl-content">
+        <div class="tl-week">${m.week}</div>
+        <div class="tl-title">${m.title}</div>
+        <div class="tl-desc">${m.desc}</div>
+        <div class="tl-progress"><div class="tl-fill" style="width:${m.progress}%"></div></div>
+      </div>
+    `;
+    tl.appendChild(div);
+  });
+}
+
+/* =========================================================
+   TAB SWITCHING
+========================================================= */
+function switchTab(el, id) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+  el.classList.add('active');
+  document.getElementById(id).style.display = 'block';
+}
+
+function switchTabById(id) {
+  const ids = ['chart-view','endpoint-view','timeline-view'];
+  const tabs = document.querySelectorAll('.tab');
+  const idx  = ids.indexOf(id);
+  if (idx >= 0) switchTab(tabs[idx], id);
+}
+
+/* =========================================================
+   INIT
+========================================================= */
+window.addEventListener('load', () => {
+  initChart();
+  renderModules();
+  renderSchedule();
+  renderTimeline();
+  renderEndpoints();
+
+  // Show connect modal on first open
+  //setTimeout(() => openModal(), 400);
+  setApiStatus('connected', 'LIVE');
+loadAnalytics();
+
+  // Start polling
+  pollTimer = setInterval(loadAnalytics, pollInterval);
+});
+</script>
+</body>
+</html>
